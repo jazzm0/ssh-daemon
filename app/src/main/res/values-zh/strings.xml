@@ -62,4 +62,7 @@
                             此致
                             ]]></string>
 
+    <string name="battery_optimization_title">关闭电池优化</string>
+    <string name="battery_optimization_message">电池优化可能会降低或暂停 SSH/SFTP 传输速度，尤其是在屏幕关闭时。\n\n为获得最佳传输速度，请在下一个界面中选择 SSH Daemon，并将其设置为“不优化”（或“无限制”）。</string>
+    <string name="service_time_limit_reached">已停止：Android 将后台数据传输限制为每天 6 小时。请打开应用以重新启动服务器。</string>
 </resources>

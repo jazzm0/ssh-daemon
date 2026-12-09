@@ -73,4 +73,8 @@
                             Best regards,
                             ]]></string>
 
+    <string name="battery_optimization_prompted" translatable="false">battery_optimization_prompted</string>
+    <string name="battery_optimization_title">Disable battery optimization</string>
+    <string name="battery_optimization_message">Battery optimization can slow down or pause SSH/SFTP transfers, especially when the screen is off.\n\nFor full transfer speed, select SSH Daemon on the next screen and set it to “Not optimized” (or “Unrestricted”).</string>
+    <string name="service_time_limit_reached">Stopped: Android limits background data transfers to 6 hours per day. Open the app to restart the server.</string>
 </resources>
