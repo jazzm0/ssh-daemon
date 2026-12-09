@@ -63,4 +63,7 @@
                             Atenciosamente,
                             ]]></string>
 
+    <string name="battery_optimization_title">Desativar otimização de bateria</string>
+    <string name="battery_optimization_message">A otimização de bateria pode deixar lentas ou pausar as transferências SSH/SFTP, especialmente com a tela desligada.\n\nPara a velocidade máxima, selecione o SSH Daemon na próxima tela e defina como “Não otimizado” (ou “Sem restrições”).</string>
+    <string name="service_time_limit_reached">Parado: o Android limita transferências de dados em segundo plano a 6 horas por dia. Abra o app para reiniciar o servidor.</string>
 </resources>

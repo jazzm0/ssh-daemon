@@ -28,6 +28,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowManager;
@@ -561,6 +562,39 @@ public class MainActivity extends AppCompatActivity {
                 serviceParams.passwordAuthEnabled, serviceParams.readOnly, serviceParams.sftpRootPath);
 
         startService();
+        maybePromptBatteryOptimizationExemption();
+    }
+
+    /**
+     * Battery optimization (and OEM "battery savers" layered on top of it) can throttle
+     * CPU and network for an app even while it runs a foreground service, which shows up
+     * as transfers slowing down or stalling on real devices. Ask once, on the first server
+     * start, and route the user to the system list. The direct-request intent is avoided
+     * on purpose: it needs REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, which Play restricts.
+     */
+    private void maybePromptBatteryOptimizationExemption() {
+        var powerManager = getSystemService(PowerManager.class);
+        if (isNull(powerManager) || powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
+            return;
+        }
+        var preferences = getPreferences(MODE_PRIVATE);
+        var promptedKey = getString(R.string.battery_optimization_prompted);
+        if (preferences.getBoolean(promptedKey, false)) {
+            return;
+        }
+        preferences.edit().putBoolean(promptedKey, true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.battery_optimization_title)
+                .setMessage(R.string.battery_optimization_message)
+                .setPositiveButton(R.string.local_network_permission_open_settings, (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (android.content.ActivityNotFoundException e) {
+                        openLocalNetworkPermissionSettings();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private ServiceParameters collectServiceParameters() {

@@ -5,11 +5,11 @@ minSdk = "26"
 targetSdk = "37"
 
 # App version
-versionCode = "67"
-versionName = "2.1.49"
+versionCode = "68"
+versionName = "2.1.50"
 
 # Build tools
-androidGradlePlugin = "9.5.2"
+androidGradlePlugin = "9.5.3"
 
 # Core dependencies
 sshd = "2.20.1"
@@ -26,7 +26,7 @@ acra = "5.14.2"
 # Testing libraries
 junit = "6.1.3"
 hamcrest = "1.3"
-mockito = "5.24.0"
+mockito = "5.25.0"
 androidxTest = "1.7.0"
 androidxTestJunit = "1.3.0"
 androidxTestRunner = "1.7.0"

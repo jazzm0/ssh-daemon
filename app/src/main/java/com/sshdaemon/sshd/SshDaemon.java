@@ -38,9 +38,11 @@ import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.common.util.threads.ThreadUtils;
 import org.apache.sshd.contrib.server.subsystem.sftp.SimpleAccessControlSftpEventListener;
+import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.server.ServerBuilder;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
+import org.apache.sshd.sftp.SftpModuleProperties;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
@@ -59,6 +61,7 @@ public class SshDaemon extends Service {
 
     public static final String ACTION_SERVICE_STATE_CHANGED = "com.daemon.ssh.SERVICE_STATE_CHANGED";
     public static final int NOTIFICATION_ID = 1;
+    private static final int TIMEOUT_NOTIFICATION_ID = 2;
     public static final String AUTHORIZED_KEY_PATH = "SshDaemon/authorized_keys";
     public static final String CHANNEL_ID = "SshDaemonServiceChannel";
     public static final String SSH_DAEMON = "SshDaemon";
@@ -72,7 +75,23 @@ public class SshDaemon extends Service {
 
     private static volatile boolean isServiceRunning = false;
 
+    // Transport tuning. Wi-Fi has a high and jittery RTT, so a larger channel window
+    // keeps more data in flight per round trip. Socket buffers are deliberately NOT
+    // set: setting SO_RCVBUF/SO_SNDBUF disables the kernel's TCP buffer autotuning.
+    private static final long CHANNEL_WINDOW_SIZE = 8L * 1024 * 1024;
+    private static final int NIO2_READ_BUFFER_SIZE = 64 * 1024;
+    private static final int SFTP_MAX_DATA_PACKET_LENGTH = 256 * 1024;
+
     static {
+        // Bulk crypto (Cipher/Mac) must NOT come from BouncyCastle: BC is pure Java and
+        // cannot use the ARMv8 AES/SHA instructions, so every transfer becomes CPU-bound
+        // and real devices thermally throttle. With these set to "none" MINA SSHD's BC
+        // registrar declines those entity types and falls back to the platform default
+        // provider (Conscrypt/BoringSSL on Android, hardware-accelerated). BC is still
+        // used for key parsing/generation and signatures.
+        System.setProperty("org.apache.sshd.security.provider.BC.Cipher", "none");
+        System.setProperty("org.apache.sshd.security.provider.BC.Mac", "none");
+
         Security.removeProvider(PROVIDER_NAME);
         if (SecurityUtils.isRegistrationCompleted()) {
             logger.info("Security provider registration is already completed");
@@ -159,6 +178,11 @@ public class SshDaemon extends Service {
         }
 
         sshd.setPort(port);
+
+        CoreModuleProperties.WINDOW_SIZE.set(sshd, CHANNEL_WINDOW_SIZE);
+        CoreModuleProperties.NIO2_READ_BUFFER_SIZE.set(sshd, NIO2_READ_BUFFER_SIZE);
+        SftpModuleProperties.MAX_READDATA_PACKET_LENGTH.set(sshd, SFTP_MAX_DATA_PACKET_LENGTH);
+        SftpModuleProperties.MAX_WRITEDATA_PACKET_LENGTH.set(sshd, SFTP_MAX_DATA_PACKET_LENGTH);
 
         var authorizedKeyPath = rootPath + AUTHORIZED_KEY_PATH;
         var authorizedKeyFile = new File(authorizedKeyPath);
@@ -352,6 +376,28 @@ public class SshDaemon extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE);
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.cancel(NOTIFICATION_ID);
+    }
+
+    /**
+     * Android 15+ limits dataSync foreground services to 6 hours per 24h. When the
+     * limit is hit the system calls this and expects stopSelf() within seconds,
+     * otherwise the app is crashed/ANR'd. Stop cleanly and tell the user why.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        logger.warn("Foreground service time limit reached (type {}), stopping SSH daemon", fgsType);
+        var pendingIntent = PendingIntent.getActivity(getApplicationContext(), 0,
+                new Intent(getApplicationContext(), MainActivity.class),
+                FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        var notification = new NotificationCompat.Builder(getApplicationContext(), CHANNEL_ID)
+                .setContentTitle(SSH_DAEMON)
+                .setContentText(getString(R.string.service_time_limit_reached))
+                .setSmallIcon(R.drawable.play_arrow_fill0_wght400_grad0_opsz48)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build();
+        getSystemService(NotificationManager.class).notify(TIMEOUT_NOTIFICATION_ID, notification);
+        stopSelf();
     }
 
     @Override
