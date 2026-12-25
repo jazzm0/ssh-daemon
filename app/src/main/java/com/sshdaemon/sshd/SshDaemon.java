@@ -32,6 +32,7 @@ import androidx.core.app.NotificationCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.AppSettings;
 import com.sshdaemon.util.PasswordStore;
 
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
@@ -66,10 +67,6 @@ public class SshDaemon extends Service {
     public static final String AUTHORIZED_KEY_PATH = "SshDaemon/authorized_keys";
     public static final String CHANNEL_ID = "SshDaemonServiceChannel";
     public static final String SSH_DAEMON = "SshDaemon";
-    // Preferences file written by MainActivity.getPreferences(MODE_PRIVATE), which
-    // resolves to the file named after the activity's class. All service configuration
-    // is read back from here so the intent is only a start trigger.
-    public static final String PREFS_NAME = "com.sshdaemon.MainActivity";
     private static final Logger logger = getLogger();
     private static final int THREAD_POOL_SIZE = 10;
     private static final int DEFAULT_PORT = 8022;
@@ -316,23 +313,23 @@ public class SshDaemon extends Service {
     }
 
     private SshConfig loadConfigFromPrefs() {
-        var prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        var prefs = AppSettings.prefs(this);
 
-        var selectedInterface = prefs.getString(getString(R.string.select_network_interface), null);
-        var portStr = prefs.getString(getString(R.string.default_port_value),
+        var selectedInterface = prefs.getString(AppSettings.KEY_NETWORK_INTERFACE, null);
+        var portStr = prefs.getString(AppSettings.KEY_PORT,
                 getString(R.string.default_port_value));
-        var user = prefs.getString(getString(R.string.default_user_value),
+        var user = prefs.getString(AppSettings.KEY_USER,
                 getString(R.string.default_user_value));
         var password = new PasswordStore().load(prefs);
-        var sftpRootPath = prefs.getString(getString(R.string.sftp_root_path), "/");
-        var passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
+        var sftpRootPath = prefs.getString(AppSettings.KEY_SFTP_ROOT_PATH, "/");
+        var passwordAuthEnabled = prefs.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true);
         if (password == null || password.isEmpty()) {
             // No usable stored password (never set, or undecryptable after a restore):
             // never fall back to an empty password. Without authorized keys, init()
             // then rejects the configuration.
             passwordAuthEnabled = false;
         }
-        var readOnly = prefs.getBoolean(getString(R.string.read_only), false);
+        var readOnly = prefs.getBoolean(AppSettings.KEY_READ_ONLY, false);
 
         int port;
         try {

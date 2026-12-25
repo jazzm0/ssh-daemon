@@ -55,6 +55,7 @@ import com.sshdaemon.net.NetworkChangeReceiver;
 import com.sshdaemon.sshd.SshDaemon;
 import com.sshdaemon.sshd.SshFingerprint;
 import com.sshdaemon.sshd.SshPublicKeyAuthenticator;
+import com.sshdaemon.util.AppSettings;
 import com.sshdaemon.util.PasswordStore;
 
 import java.util.ArrayList;
@@ -62,8 +63,6 @@ import java.util.List;
 import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
-
-    private static final String START_ON_LAUNCH_KEY = "start_on_launch";
 
     private String selectedInterface;
     private ViewHolder views;
@@ -287,25 +286,23 @@ public class MainActivity extends AppCompatActivity {
     // Preferences Management
     private void storeValues(String selectedInterface, String port, String user, String password,
                              boolean passwordAuthenticationEnabled, boolean readOnly, String sftpRootPath) {
-        var editor = getPreferences(Context.MODE_PRIVATE).edit();
+        var editor = AppSettings.prefs(this).edit();
 
-        editor.putString(getString(R.string.select_network_interface), selectedInterface);
-        editor.putString(getString(R.string.default_port_value), port);
-        editor.putString(getString(R.string.default_user_value), user);
+        editor.putString(AppSettings.KEY_NETWORK_INTERFACE, selectedInterface);
+        editor.putString(AppSettings.KEY_PORT, port);
+        editor.putString(AppSettings.KEY_USER, user);
         passwordStore.save(editor, password);
-        // Older versions stored the password in plain text under this key.
-        editor.remove(getString(R.string.default_password_value));
-        editor.putString(getString(R.string.sftp_root_path), sftpRootPath);
-        editor.putBoolean(getString(R.string.password_authentication_enabled), passwordAuthenticationEnabled);
-        editor.putBoolean(getString(R.string.read_only), readOnly);
-        editor.putBoolean(getString(R.string.keep_screen_on), views.keepScreenOn.isChecked());
-        editor.putBoolean(START_ON_LAUNCH_KEY, views.startOnLaunch.isChecked());
+        editor.putString(AppSettings.KEY_SFTP_ROOT_PATH, sftpRootPath);
+        editor.putBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, passwordAuthenticationEnabled);
+        editor.putBoolean(AppSettings.KEY_READ_ONLY, readOnly);
+        editor.putBoolean(AppSettings.KEY_KEEP_SCREEN_ON, views.keepScreenOn.isChecked());
+        editor.putBoolean(AppSettings.KEY_START_ON_LAUNCH, views.startOnLaunch.isChecked());
 
         editor.apply();
     }
 
     private void restoreValues() {
-        var preferences = getPreferences(Context.MODE_PRIVATE);
+        var preferences = AppSettings.prefs(this);
 
         restoreNetworkInterface(preferences);
         restoreTextFields(preferences);
@@ -314,7 +311,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void restoreNetworkInterface(android.content.SharedPreferences preferences) {
-        setSelectedInterface(preferences.getString(getString(R.string.select_network_interface), null));
+        setSelectedInterface(preferences.getString(AppSettings.KEY_NETWORK_INTERFACE, null));
         var adapter = (ArrayAdapter<String>) views.networkInterfaceSpinner.getAdapter();
         var position = adapter.getPosition(selectedInterface);
 
@@ -327,8 +324,8 @@ public class MainActivity extends AppCompatActivity {
         var defaultPort = getString(R.string.default_port_value);
         var defaultUser = getString(R.string.default_user_value);
 
-        views.portValue.setText(preferences.getString(getString(R.string.default_port_value), defaultPort));
-        views.userValue.setText(preferences.getString(getString(R.string.default_user_value), defaultUser));
+        views.portValue.setText(preferences.getString(AppSettings.KEY_PORT, defaultPort));
+        views.userValue.setText(preferences.getString(AppSettings.KEY_USER, defaultUser));
         // Keep the generated password from initializeApp() only if none is stored yet.
         var password = passwordStore.load(preferences);
         if (password != null) {
@@ -338,20 +335,20 @@ public class MainActivity extends AppCompatActivity {
 
     private void restoreSwitches(android.content.SharedPreferences preferences) {
         views.passwordAuthenticationEnabled.setChecked(
-                preferences.getBoolean(getString(R.string.password_authentication_enabled), true)
+                preferences.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true)
         );
         views.readonly.setChecked(
-                preferences.getBoolean(getString(R.string.read_only), false)
+                preferences.getBoolean(AppSettings.KEY_READ_ONLY, false)
         );
         views.keepScreenOn.setChecked(
-                preferences.getBoolean(getString(R.string.keep_screen_on), false)
+                preferences.getBoolean(AppSettings.KEY_KEEP_SCREEN_ON, false)
         );
-        views.startOnLaunch.setChecked(preferences.getBoolean(START_ON_LAUNCH_KEY, false));
+        views.startOnLaunch.setChecked(preferences.getBoolean(AppSettings.KEY_START_ON_LAUNCH, false));
     }
 
     private void restoreSftpPath(android.content.SharedPreferences preferences) {
         createSpinnerAdapter(views.sftpPaths);
-        var savedPath = preferences.getString(getString(R.string.sftp_root_path), "/");
+        var savedPath = preferences.getString(AppSettings.KEY_SFTP_ROOT_PATH, "/");
         var adapter = (ArrayAdapter<String>) views.sftpPaths.getAdapter();
         var position = adapter.getPosition(savedPath);
         views.sftpPaths.setSelection(position);
@@ -597,8 +594,8 @@ public class MainActivity extends AppCompatActivity {
         if (isNull(powerManager) || powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
             return;
         }
-        var preferences = getPreferences(MODE_PRIVATE);
-        var promptedKey = getString(R.string.battery_optimization_prompted);
+        var preferences = AppSettings.prefs(this);
+        var promptedKey = AppSettings.KEY_BATTERY_OPTIMIZATION_PROMPTED;
         if (preferences.getBoolean(promptedKey, false)) {
             return;
         }

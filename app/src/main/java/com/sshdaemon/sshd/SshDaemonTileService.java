@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.AppSettings;
 import com.sshdaemon.util.PasswordStore;
 
 public class SshDaemonTileService extends TileService {
@@ -78,9 +79,9 @@ public class SshDaemonTileService extends TileService {
     // overload is used there, and the Intent fallback is only reached on API 26-33.
     @SuppressWarnings("deprecation")
     private void startSshDaemon() {
-        SharedPreferences prefs = getSharedPreferences(SshDaemon.PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AppSettings.prefs(this);
 
-        boolean passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
+        boolean passwordAuthEnabled = prefs.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true);
         String password = new PasswordStore().load(prefs);
 
         if (passwordAuthEnabled && (password == null || password.isEmpty()) && !SshDaemon.publicKeyAuthenticationExists()) {
