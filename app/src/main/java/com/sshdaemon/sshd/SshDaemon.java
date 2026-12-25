@@ -32,6 +32,8 @@ import androidx.core.app.NotificationCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.AppSettings;
+import com.sshdaemon.util.PasswordStore;
 
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.util.security.SecurityUtils;
@@ -65,10 +67,6 @@ public class SshDaemon extends Service {
     public static final String AUTHORIZED_KEY_PATH = "SshDaemon/authorized_keys";
     public static final String CHANNEL_ID = "SshDaemonServiceChannel";
     public static final String SSH_DAEMON = "SshDaemon";
-    // Preferences file written by MainActivity.getPreferences(MODE_PRIVATE), which
-    // resolves to the file named after the activity's class. All service configuration
-    // is read back from here so the intent is only a start trigger.
-    public static final String PREFS_NAME = "com.sshdaemon.MainActivity";
     private static final Logger logger = getLogger();
     private static final int THREAD_POOL_SIZE = 10;
     private static final int DEFAULT_PORT = 8022;
@@ -82,6 +80,7 @@ public class SshDaemon extends Service {
     private static final int NIO2_READ_BUFFER_SIZE = 64 * 1024;
     private static final int SFTP_MAX_DATA_PACKET_LENGTH = 256 * 1024;
     private static final String CONSCRYPT_PROVIDER_NAME = "AndroidOpenSSL";
+    private static final long WAKE_LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000;
 
     static {
         // Bulk crypto (Cipher/Mac) must NOT come from BouncyCastle: BC is pure Java and
@@ -254,7 +253,7 @@ public class SshDaemon extends Service {
         return new NotificationCompat.Builder(getApplicationContext(), CHANNEL_ID)
                 .setContentTitle(SSH_DAEMON)
                 .setContentText(contentText)
-                .setSmallIcon(R.drawable.play_arrow_fill0_wght400_grad0_opsz48)
+                .setSmallIcon(R.drawable.ic_play_24)
                 .setContentIntent(mainActivityIntent());
     }
 
@@ -314,17 +313,23 @@ public class SshDaemon extends Service {
     }
 
     private SshConfig loadConfigFromPrefs() {
-        var prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        var prefs = AppSettings.prefs(this);
 
-        var selectedInterface = prefs.getString(getString(R.string.select_network_interface), null);
-        var portStr = prefs.getString(getString(R.string.default_port_value),
+        var selectedInterface = prefs.getString(AppSettings.KEY_NETWORK_INTERFACE, null);
+        var portStr = prefs.getString(AppSettings.KEY_PORT,
                 getString(R.string.default_port_value));
-        var user = prefs.getString(getString(R.string.default_user_value),
+        var user = prefs.getString(AppSettings.KEY_USER,
                 getString(R.string.default_user_value));
-        var password = prefs.getString(getString(R.string.default_password_value), "");
-        var sftpRootPath = prefs.getString(getString(R.string.sftp_root_path), "/");
-        var passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
-        var readOnly = prefs.getBoolean(getString(R.string.read_only), false);
+        var password = new PasswordStore().load(prefs);
+        var sftpRootPath = prefs.getString(AppSettings.KEY_SFTP_ROOT_PATH, "/");
+        var passwordAuthEnabled = prefs.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true);
+        if (password == null || password.isEmpty()) {
+            // No usable stored password (never set, or undecryptable after a restore):
+            // never fall back to an empty password. Without authorized keys, init()
+            // then rejects the configuration.
+            passwordAuthEnabled = false;
+        }
+        var readOnly = prefs.getBoolean(AppSettings.KEY_READ_ONLY, false);
 
         int port;
         try {
@@ -348,7 +353,11 @@ public class SshDaemon extends Service {
     private void acquireLocks() {
         var powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SshDaemon:WakeLock");
-        wakeLock.acquire(Long.MAX_VALUE);
+        // Finite timeout: acquire(Long.MAX_VALUE) overflows the Handler's
+        // uptimeMillis() + timeout release time, so the lock was auto-released
+        // while the service kept running. 6h matches the dataSync FGS limit
+        // (see onTimeout), so the lock still covers the service's full lifetime.
+        wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
 
         // Use HIGH_PERF rather than LOW_LATENCY: for an SSH/SFTP server throughput
         // matters more than latency, and LOW_LATENCY caps aggregation/rate on some

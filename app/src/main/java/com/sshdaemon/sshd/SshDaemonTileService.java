@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.AppSettings;
+import com.sshdaemon.util.PasswordStore;
 
 public class SshDaemonTileService extends TileService {
 
@@ -58,14 +60,14 @@ public class SshDaemonTileService extends TileService {
         if (SshDaemon.isRunning()) {
             tile.setState(Tile.STATE_ACTIVE);
             tile.setLabel(getString(R.string.app_name));
-            tile.setIcon(Icon.createWithResource(this, R.drawable.pause_black_24dp));
+            tile.setIcon(Icon.createWithResource(this, R.drawable.ic_stop_24));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle(getString(R.string.server_status_running));
             }
         } else {
             tile.setState(Tile.STATE_INACTIVE);
             tile.setLabel(getString(R.string.app_name));
-            tile.setIcon(Icon.createWithResource(this, R.drawable.play_arrow_black_24dp));
+            tile.setIcon(Icon.createWithResource(this, R.drawable.ic_play_24));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle(getString(R.string.server_status_stopped));
             }
@@ -77,10 +79,10 @@ public class SshDaemonTileService extends TileService {
     // overload is used there, and the Intent fallback is only reached on API 26-33.
     @SuppressWarnings("deprecation")
     private void startSshDaemon() {
-        SharedPreferences prefs = getSharedPreferences(SshDaemon.PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences prefs = AppSettings.prefs(this);
 
-        boolean passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
-        String password = prefs.getString(getString(R.string.default_password_value), null);
+        boolean passwordAuthEnabled = prefs.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true);
+        String password = new PasswordStore().load(prefs);
 
         if (passwordAuthEnabled && (password == null || password.isEmpty()) && !SshDaemon.publicKeyAuthenticationExists()) {
             // Can't start without credentials — open the app instead

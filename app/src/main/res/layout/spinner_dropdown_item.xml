@@ -2,8 +2,11 @@
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:textSize="@dimen/text_size_body"
-    android:padding="12dp"
-    android:textColor="@android:color/holo_blue_dark"
+    android:background="?android:attr/selectableItemBackground"
+    android:ellipsize="middle"
     android:gravity="center_vertical"
-    android:background="?android:attr/selectableItemBackground" />
+    android:minHeight="48dp"
+    android:paddingHorizontal="16dp"
+    android:singleLine="true"
+    android:textAppearance="?attr/textAppearanceBodyLarge"
+    android:textColor="?attr/colorOnSurface" />

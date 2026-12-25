@@ -1,6 +1,5 @@
 package com.sshdaemon;
 
-import static android.text.TextUtils.TruncateAt.END;
 import static com.sshdaemon.sshd.SshDaemon.ACTION_SERVICE_STATE_CHANGED;
 import static com.sshdaemon.sshd.SshDaemon.AUTHORIZED_KEY_PATH;
 import static com.sshdaemon.sshd.SshDaemon.NOTIFICATION_ID;
@@ -10,7 +9,6 @@ import static com.sshdaemon.sshd.SshPassword.getRandomString;
 import static com.sshdaemon.util.ExternalStorage.getAllStorageLocations;
 import static com.sshdaemon.util.ExternalStorage.getRootPath;
 import static com.sshdaemon.util.ExternalStorage.hasMultipleStorageLocations;
-import static com.sshdaemon.util.TextViewHelper.createTextView;
 import static java.util.Objects.isNull;
 
 import android.Manifest;
@@ -22,7 +20,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
@@ -40,21 +38,25 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.TextViewCompat;
 
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.sshdaemon.net.NetworkChangeReceiver;
 import com.sshdaemon.sshd.SshDaemon;
 import com.sshdaemon.sshd.SshFingerprint;
 import com.sshdaemon.sshd.SshPublicKeyAuthenticator;
+import com.sshdaemon.util.AppSettings;
+import com.sshdaemon.util.PasswordStore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +66,7 @@ public class MainActivity extends AppCompatActivity {
 
     private String selectedInterface;
     private ViewHolder views;
+    private final PasswordStore passwordStore = new PasswordStore();
     private final BroadcastReceiver serviceStateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -78,13 +81,16 @@ public class MainActivity extends AppCompatActivity {
         final EditText userValue;
         final EditText passwordValue;
         final Spinner sftpPaths;
+        final View sftpPathsContainer;
         final View generate;
-        final SwitchMaterial passwordAuthenticationEnabled;
-        final SwitchMaterial readonly;
-        final SwitchMaterial keepScreenOn;
+        final MaterialSwitch passwordAuthenticationEnabled;
+        final MaterialSwitch readonly;
+        final MaterialSwitch keepScreenOn;
+        final MaterialSwitch startOnLaunch;
         final ImageView keyBasedAuthentication;
-        final FloatingActionButton startStopAction;
-        final androidx.cardview.widget.CardView serverStatusCard;
+        final TextView keyStatusText;
+        final ExtendedFloatingActionButton startStopAction;
+        final TextView serverStatusTitle;
         final TextView serverStatusSummary;
         final LinearLayout serverFingerprints;
         final View passwordLayout;
@@ -96,13 +102,16 @@ public class MainActivity extends AppCompatActivity {
             userValue = activity.findViewById(R.id.user_value);
             passwordValue = activity.findViewById(R.id.password_value);
             sftpPaths = activity.findViewById(R.id.sftp_paths);
+            sftpPathsContainer = activity.findViewById(R.id.sftp_paths_container);
             generate = activity.findViewById(R.id.generate);
             passwordAuthenticationEnabled = activity.findViewById(R.id.password_authentication_enabled);
             readonly = activity.findViewById(R.id.readonly_switch);
             keepScreenOn = activity.findViewById(R.id.keep_screen_on_switch);
+            startOnLaunch = activity.findViewById(R.id.start_on_launch_switch);
             keyBasedAuthentication = activity.findViewById(R.id.key_based_authentication);
+            keyStatusText = activity.findViewById(R.id.key_status_text);
             startStopAction = activity.findViewById(R.id.start_stop_action);
-            serverStatusCard = activity.findViewById(R.id.server_status_card);
+            serverStatusTitle = activity.findViewById(R.id.server_status_title);
             serverStatusSummary = activity.findViewById(R.id.server_status_summary);
             serverFingerprints = activity.findViewById(R.id.server_fingerprints);
             passwordLayout = activity.findViewById(R.id.password_layout);
@@ -125,14 +134,15 @@ public class MainActivity extends AppCompatActivity {
         views.userValue.setEnabled(enable);
         views.passwordValue.setEnabled(enable);
         views.sftpPaths.setEnabled(enable);
-        views.generate.setClickable(enable);
+        views.generate.setEnabled(enable);
         views.readonly.setEnabled(enable);
         views.keepScreenOn.setEnabled(enable);
+        views.startOnLaunch.setEnabled(enable);
     }
 
     private void configureSpinnerVisibility() {
         int visibility = hasMultipleStorageLocations(this) ? View.VISIBLE : View.GONE;
-        views.sftpPaths.setVisibility(visibility);
+        views.sftpPathsContainer.setVisibility(visibility);
         createSpinnerAdapter(views.sftpPaths);
     }
 
@@ -140,6 +150,10 @@ public class MainActivity extends AppCompatActivity {
         boolean hasPublicKey = publicKeyAuthenticationExists();
         int keyIcon = hasPublicKey ? R.drawable.key_black_24dp : R.drawable.key_off_black_24dp;
         views.keyBasedAuthentication.setImageResource(keyIcon);
+        int keyCount = hasPublicKey ? authorizedKeyCount() : 0;
+        views.keyStatusText.setText(keyCount > 0
+                ? getResources().getQuantityString(R.plurals.key_status_loaded, keyCount, keyCount)
+                : getString(R.string.key_status_none));
 
         if (hasPublicKey) {
             handlePublicKeyAuthentication(enable);
@@ -164,8 +178,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateActionButton(boolean enable) {
-        int iconResource = enable ? R.drawable.play_arrow_black_24dp : R.drawable.pause_black_24dp;
-        views.startStopAction.setImageResource(iconResource);
+        views.startStopAction.setText(enable ? R.string.start_server : R.string.stop_server);
+        views.startStopAction.setIconResource(enable ? R.drawable.ic_play_24 : R.drawable.ic_stop_24);
     }
 
     // Authentication Management
@@ -183,88 +197,57 @@ public class MainActivity extends AppCompatActivity {
 
     // Server Status Management
     private void updateServerStatusDisplay(boolean enable) {
-        if (!enable) {
-            String statusText = getServerStatusText();
-            views.serverStatusSummary.setText(statusText);
-            views.serverStatusCard.setVisibility(View.VISIBLE);
+        boolean running = !enable;
+        views.serverStatusTitle.setText(running ? R.string.server_status_running : R.string.server_status_stopped);
+        int dotColor = running ? androidx.appcompat.R.attr.colorPrimary : com.google.android.material.R.attr.colorOutline;
+        TextViewCompat.setCompoundDrawableTintList(views.serverStatusTitle,
+                ColorStateList.valueOf(MaterialColors.getColor(views.serverStatusTitle, dotColor)));
+
+        var addresses = getListeningAddresses();
+        if (running && !addresses.isEmpty()) {
+            views.serverStatusSummary.setText(getString(R.string.listening_on, String.join(", ", addresses)));
         } else {
-            views.serverStatusCard.setVisibility(View.GONE);
+            views.serverStatusSummary.setText(R.string.status_stopped_hint);
         }
+        views.serverStatusSummary.setVisibility(running && addresses.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
-    private String getServerStatusText() {
-        if (selectedInterface == null) {
-            return buildAllInterfacesStatusText();
-        } else {
-            return "Server active on: " + selectedInterface;
+    private List<String> getListeningAddresses() {
+        if (selectedInterface != null) {
+            return List.of(selectedInterface);
         }
-    }
-
-    private String buildAllInterfacesStatusText() {
-        var activeInterfaces = getActiveNetworkInterfaces();
-        if (activeInterfaces.isEmpty()) {
-            return "Server active on all available interfaces";
-        } else {
-            int count = activeInterfaces.size();
-            String interfaceList = String.join(", ", activeInterfaces);
-            String plural = count > 1 ? "s" : "";
-            return "Server active on: " + interfaceList + " (" + count + " interface" + plural + ")";
-        }
-    }
-
-    private List<String> getActiveNetworkInterfaces() {
         var adapter = (ArrayAdapter<String>) views.networkInterfaceSpinner.getAdapter();
-        List<String> activeInterfaces = new ArrayList<>();
-
-        if (adapter != null && adapter.getCount() > 1) {
+        List<String> addresses = new ArrayList<>();
+        if (adapter != null) {
             // Skip the first item which is "all interfaces"
             for (int i = 1; i < adapter.getCount(); i++) {
-                activeInterfaces.add(adapter.getItem(i));
+                addresses.add(adapter.getItem(i));
             }
         }
-        return activeInterfaces;
+        return addresses;
     }
 
     // Fingerprint Management
     private void setFingerPrints(Map<SshFingerprint.DIGESTS, String> fingerPrints) {
         views.serverFingerprints.removeAllViews();
-        addFingerprintHeader();
-        addFingerprintEntries(fingerPrints);
-    }
-
-    private void addFingerprintHeader() {
-        var headerText = createFingerprintHeaderTextView();
-        var layoutParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-        );
-        views.serverFingerprints.addView(headerText, layoutParams);
-    }
-
-    private TextView createFingerprintHeaderTextView() {
-        var textView = new TextView(this);
-        textView.setEllipsize(END);
-        textView.setSingleLine();
-        textView.setMaxLines(1);
-        textView.setTextSize(11);
-        textView.setText(R.string.fingerprints_label_text);
-        textView.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-        ));
-        textView.setTypeface(null, Typeface.BOLD);
-        return textView;
-    }
-
-    private void addFingerprintEntries(Map<SshFingerprint.DIGESTS, String> fingerPrints) {
-        var layoutParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-        );
-
-        for (Map.Entry<SshFingerprint.DIGESTS, String> entry : fingerPrints.entrySet()) {
-            var textView = createTextView(this, "(" + entry.getKey() + ") " + entry.getValue());
-            views.serverFingerprints.addView(textView, layoutParams);
+        for (var digest : new SshFingerprint.DIGESTS[]{SshFingerprint.DIGESTS.SHA256, SshFingerprint.DIGESTS.MD5}) {
+            var value = fingerPrints.get(digest);
+            if (value == null) {
+                continue;
+            }
+            var label = new TextView(this);
+            label.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelMedium);
+            label.setTextColor(MaterialColors.getColor(label, com.google.android.material.R.attr.colorOnSurfaceVariant));
+            label.setText(digest.name());
+            if (views.serverFingerprints.getChildCount() > 0) {
+                label.setPadding(0, getResources().getDimensionPixelSize(R.dimen.fingerprint_spacing), 0, 0);
+            }
+            var text = new TextView(this);
+            text.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+            text.setTypeface(android.graphics.Typeface.MONOSPACE);
+            text.setText(value);
+            views.serverFingerprints.addView(label);
+            views.serverFingerprints.addView(text);
         }
     }
 
@@ -280,22 +263,23 @@ public class MainActivity extends AppCompatActivity {
     // Preferences Management
     private void storeValues(String selectedInterface, String port, String user, String password,
                              boolean passwordAuthenticationEnabled, boolean readOnly, String sftpRootPath) {
-        var editor = getPreferences(Context.MODE_PRIVATE).edit();
+        var editor = AppSettings.prefs(this).edit();
 
-        editor.putString(getString(R.string.select_network_interface), selectedInterface);
-        editor.putString(getString(R.string.default_port_value), port);
-        editor.putString(getString(R.string.default_user_value), user);
-        editor.putString(getString(R.string.default_password_value), password);
-        editor.putString(getString(R.string.sftp_root_path), sftpRootPath);
-        editor.putBoolean(getString(R.string.password_authentication_enabled), passwordAuthenticationEnabled);
-        editor.putBoolean(getString(R.string.read_only), readOnly);
-        editor.putBoolean(getString(R.string.keep_screen_on), views.keepScreenOn.isChecked());
+        editor.putString(AppSettings.KEY_NETWORK_INTERFACE, selectedInterface);
+        editor.putString(AppSettings.KEY_PORT, port);
+        editor.putString(AppSettings.KEY_USER, user);
+        passwordStore.save(editor, password);
+        editor.putString(AppSettings.KEY_SFTP_ROOT_PATH, sftpRootPath);
+        editor.putBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, passwordAuthenticationEnabled);
+        editor.putBoolean(AppSettings.KEY_READ_ONLY, readOnly);
+        editor.putBoolean(AppSettings.KEY_KEEP_SCREEN_ON, views.keepScreenOn.isChecked());
+        editor.putBoolean(AppSettings.KEY_START_ON_LAUNCH, views.startOnLaunch.isChecked());
 
         editor.apply();
     }
 
     private void restoreValues() {
-        var preferences = getPreferences(Context.MODE_PRIVATE);
+        var preferences = AppSettings.prefs(this);
 
         restoreNetworkInterface(preferences);
         restoreTextFields(preferences);
@@ -304,7 +288,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void restoreNetworkInterface(android.content.SharedPreferences preferences) {
-        setSelectedInterface(preferences.getString(getString(R.string.select_network_interface), null));
+        setSelectedInterface(preferences.getString(AppSettings.KEY_NETWORK_INTERFACE, null));
         var adapter = (ArrayAdapter<String>) views.networkInterfaceSpinner.getAdapter();
         var position = adapter.getPosition(selectedInterface);
 
@@ -317,25 +301,31 @@ public class MainActivity extends AppCompatActivity {
         var defaultPort = getString(R.string.default_port_value);
         var defaultUser = getString(R.string.default_user_value);
 
-        views.portValue.setText(preferences.getString(getString(R.string.default_port_value), defaultPort));
-        views.userValue.setText(preferences.getString(getString(R.string.default_user_value), defaultUser));
+        views.portValue.setText(preferences.getString(AppSettings.KEY_PORT, defaultPort));
+        views.userValue.setText(preferences.getString(AppSettings.KEY_USER, defaultUser));
+        // Keep the generated password from initializeApp() only if none is stored yet.
+        var password = passwordStore.load(preferences);
+        if (password != null) {
+            views.passwordValue.setText(password);
+        }
     }
 
     private void restoreSwitches(android.content.SharedPreferences preferences) {
         views.passwordAuthenticationEnabled.setChecked(
-                preferences.getBoolean(getString(R.string.password_authentication_enabled), true)
+                preferences.getBoolean(AppSettings.KEY_PASSWORD_AUTH_ENABLED, true)
         );
         views.readonly.setChecked(
-                preferences.getBoolean(getString(R.string.read_only), false)
+                preferences.getBoolean(AppSettings.KEY_READ_ONLY, false)
         );
         views.keepScreenOn.setChecked(
-                preferences.getBoolean(getString(R.string.keep_screen_on), false)
+                preferences.getBoolean(AppSettings.KEY_KEEP_SCREEN_ON, false)
         );
+        views.startOnLaunch.setChecked(preferences.getBoolean(AppSettings.KEY_START_ON_LAUNCH, false));
     }
 
     private void restoreSftpPath(android.content.SharedPreferences preferences) {
         createSpinnerAdapter(views.sftpPaths);
-        var savedPath = preferences.getString(getString(R.string.sftp_root_path), "/");
+        var savedPath = preferences.getString(AppSettings.KEY_SFTP_ROOT_PATH, "/");
         var adapter = (ArrayAdapter<String>) views.sftpPaths.getAdapter();
         var position = adapter.getPosition(savedPath);
         views.sftpPaths.setSelection(position);
@@ -434,13 +424,16 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Edge-to-edge with status/navigation bar icons that match light or dark mode.
+        EdgeToEdge.enable(this);
         setContentView(R.layout.main_activity);
 
         views = new ViewHolder(this);
         setupNetworkChangeReceiver();
         setupPermissions();
         setupWindowInsets();
-        initializeApp();
+        // Only on a real launch: a recreated activity (e.g. rotation) has saved state.
+        initializeApp(savedInstanceState == null);
     }
 
     private void setupNetworkChangeReceiver() {
@@ -451,7 +444,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupWindowInsets() {
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root_layout), (view, insets) -> {
             var systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             view.setPadding(systemBarsInsets.left, systemBarsInsets.top,
@@ -460,11 +452,14 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void initializeApp() {
+    private void initializeApp(boolean freshLaunch) {
         setFingerPrints(getFingerPrints());
         generateClicked(null);
         restoreValues();
         updateViews();
+        if (freshLaunch && views.startOnLaunch.isChecked() && !isStarted()) {
+            handleStartService();
+        }
     }
 
     @Override
@@ -481,6 +476,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         unregisterReceiver(serviceStateReceiver);
+        // Persist edits even if the server is never started; onResume() restores them.
+        storeCurrentValues();
     }
 
     @Override
@@ -505,9 +502,7 @@ public class MainActivity extends AppCompatActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         if (exists) {
             // Show key count and path
-            var authenticator = new SshPublicKeyAuthenticator();
-            int keyCount = authenticator.loadKeysFromPath(path) ?
-                    authenticator.getAuthorizedKeys().size() : 0;
+            int keyCount = authorizedKeyCount();
             builder.setTitle(R.string.public_key_auth_configured_title)
                     .setMessage(getResources().getQuantityString(R.plurals.public_key_auth_configured_message, keyCount, keyCount, path))
                     .setPositiveButton(android.R.string.ok, null)
@@ -529,13 +524,35 @@ public class MainActivity extends AppCompatActivity {
         builder.show();
     }
 
+    private int authorizedKeyCount() {
+        var authenticator = new SshPublicKeyAuthenticator();
+        return authenticator.loadKeysFromPath(getRootPath() + AUTHORIZED_KEY_PATH)
+                ? authenticator.getAuthorizedKeys().size() : 0;
+    }
+
+    public void fingerprintsClicked(View view) {
+        var sha256 = getFingerPrints().get(SshFingerprint.DIGESTS.SHA256);
+        if (sha256 != null) {
+            copyToClipboard(sha256, R.string.fingerprint_copied);
+        }
+    }
+
+    private void copyToClipboard(String text, int toastMessage) {
+        var clipboard = getSystemService(ClipboardManager.class);
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text));
+        // Android 13+ shows its own confirmation for clipboard writes.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, toastMessage, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     public void generateClicked(View view) {
         var passwordField = (TextInputEditText) views.passwordValue;
         passwordField.setText(getRandomString(6));
     }
 
     public void passwordSwitchClicked(View passwordAuthenticationEnabled) {
-        var passwordSwitch = (SwitchMaterial) passwordAuthenticationEnabled;
+        var passwordSwitch = (MaterialSwitch) passwordAuthenticationEnabled;
         enablePasswordAuthentication(true, !passwordSwitch.isActivated());
         handlePublicKeyAuthentication(true);
     }
@@ -557,9 +574,7 @@ public class MainActivity extends AppCompatActivity {
         enableViews(false);
         setFingerPrints(getFingerPrints());
 
-        var serviceParams = collectServiceParameters();
-        storeValues(selectedInterface, serviceParams.port, serviceParams.user, serviceParams.password,
-                serviceParams.passwordAuthEnabled, serviceParams.readOnly, serviceParams.sftpRootPath);
+        storeCurrentValues();
 
         startService();
         maybePromptBatteryOptimizationExemption();
@@ -577,8 +592,8 @@ public class MainActivity extends AppCompatActivity {
         if (isNull(powerManager) || powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
             return;
         }
-        var preferences = getPreferences(MODE_PRIVATE);
-        var promptedKey = getString(R.string.battery_optimization_prompted);
+        var preferences = AppSettings.prefs(this);
+        var promptedKey = AppSettings.KEY_BATTERY_OPTIMIZATION_PROMPTED;
         if (preferences.getBoolean(promptedKey, false)) {
             return;
         }
@@ -595,6 +610,12 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void storeCurrentValues() {
+        var serviceParams = collectServiceParameters();
+        storeValues(selectedInterface, serviceParams.port, serviceParams.user, serviceParams.password,
+                serviceParams.passwordAuthEnabled, serviceParams.readOnly, serviceParams.sftpRootPath);
     }
 
     private ServiceParameters collectServiceParameters() {

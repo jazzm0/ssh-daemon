@@ -23,12 +23,12 @@
 
     <string name="read_only">только чтение</string>
     <string name="keep_screen_on">Не выключать экран во время работы</string>
+    <string name="start_on_launch">Запускать сервер при открытии приложения</string>
 
     <string name="starts_stops_server">Запускает/Останавливает сервер</string>
 
     <string name="shows_key_based_authentication_enabled_disabled">Показывает включённую/отключённую аутентификацию на основе ключа</string>
 
-    <string name="server_status">Статус сервера</string>
     <string name="server_status_running">Запущен</string>
     <string name="server_status_stopped">Остановлен</string>
 
@@ -66,4 +66,22 @@
     <string name="battery_optimization_title">Отключите оптимизацию батареи</string>
     <string name="battery_optimization_message">Оптимизация батареи может замедлять или приостанавливать передачу по SSH/SFTP, особенно при выключенном экране.\n\nДля максимальной скорости выберите SSH Daemon на следующем экране и установите «Не оптимизировать» (или «Без ограничений»).</string>
     <string name="service_time_limit_reached">Остановлено: Android ограничивает фоновую передачу данных 6 часами в сутки. Откройте приложение, чтобы перезапустить сервер.</string>
+
+    <!-- Main screen (Material 3 layout) -->
+    <string name="start_server">Запустить сервер</string>
+    <string name="stop_server">Остановить сервер</string>
+    <string name="section_connection">Подключение</string>
+    <string name="section_authentication">Аутентификация</string>
+    <string name="section_options">Параметры</string>
+    <string name="status_stopped_hint">Нажмите «Запустить сервер», чтобы принимать подключения.</string>
+    <string name="listening_on">Адреса: %1$s</string>
+    <string name="fingerprint_copied">Отпечаток скопирован</string>
+    <string name="key_status_none">Нет авторизованных ключей</string>
+    <string name="key_status_details">Нажмите для подробностей</string>
+    <plurals name="key_status_loaded">
+        <item quantity="one">%d авторизованный ключ</item>
+        <item quantity="few">%d авторизованных ключа</item>
+        <item quantity="many">%d авторизованных ключей</item>
+        <item quantity="other">%d авторизованного ключа</item>
+    </plurals>
 </resources>
