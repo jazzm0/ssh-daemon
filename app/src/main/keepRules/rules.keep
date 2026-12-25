@@ -48,6 +48,10 @@
 -keep class org.bouncycastle.jce.provider.** { *; }
 -keep class org.bouncycastle.pqc.jcajce.provider.** { *; }
 -keep class org.bouncycastle.pqc.** { *; }
+# MINA's BouncyCastleSecurityProviderRegistrar.isEdDSASupported() resolves
+# org.bouncycastle.jcajce.interfaces.EdDSAKey by name; if R8 strips/merges it,
+# Ed25519 auth fails with "EdDSA provider not supported".
+-keep class org.bouncycastle.jcajce.interfaces.** { *; }
 -keepclassmembers class org.bouncycastle.** { public <init>(...); }
 -dontwarn org.bouncycastle.**
 
