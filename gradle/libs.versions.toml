@@ -5,14 +5,14 @@ minSdk = "26"
 targetSdk = "37"
 
 # App version
-versionCode = "68"
-versionName = "2.1.50"
+versionCode = "69"
+versionName = "2.1.51"
 
 # Build tools
 androidGradlePlugin = "9.5.3"
 
 # Core dependencies
-sshd = "2.20.1"
+sshd = "2.21.0"
 slf4j = "2.0.20"
 bouncycastle-provider = "1.87"
 bouncycastle-bcpkix = "1.87"
