@@ -13,7 +13,6 @@ import static org.apache.sshd.common.cipher.BuiltinCiphers.aes256ctr;
 import static org.apache.sshd.common.cipher.BuiltinCiphers.aes256gcm;
 import static org.bouncycastle.jce.provider.BouncyCastleProvider.PROVIDER_NAME;
 import static java.lang.Math.max;
-import static java.util.Objects.isNull;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -49,6 +48,7 @@ import org.slf4j.Logger;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.Security;
 import java.security.interfaces.ECPublicKey;
@@ -127,13 +127,17 @@ public class SshDaemon extends Service {
     }
 
     public static boolean publicKeyAuthenticationExists() {
-        var authorizedKeyPath = getRootPath() + AUTHORIZED_KEY_PATH;
-        var authorizedKeyFile = new File(authorizedKeyPath);
-        if (!authorizedKeyFile.exists()) {
-            return false;
-        }
-        var authenticator = new SshPublicKeyAuthenticator();
-        return authenticator.loadKeysFromPath(authorizedKeyPath);
+        var authorizedKeyPath = authorizedKeyPath();
+        return new File(authorizedKeyPath).exists()
+                && new SshPublicKeyAuthenticator().loadKeysFromPath(authorizedKeyPath);
+    }
+
+    private static String authorizedKeyPath() {
+        return getRootPath() + AUTHORIZED_KEY_PATH;
+    }
+
+    private static Path hostKeyPath() {
+        return Paths.get(getRootPath() + SSH_DAEMON + "/ssh_host_rsa_key");
     }
 
     public static boolean isRunning() {
@@ -143,10 +147,7 @@ public class SshDaemon extends Service {
     public static Map<SshFingerprint.DIGESTS, String> getFingerPrints() {
         var result = new HashMap<SshFingerprint.DIGESTS, String>();
         try {
-            var rootPath = getRootPath();
-            var keyProvider =
-                    new SimpleGeneratorHostKeyProvider(Paths.get(rootPath + SSH_DAEMON + "/ssh_host_rsa_key"));
-            var keyPairs = keyProvider.loadKeys(null);
+            var keyPairs = new SimpleGeneratorHostKeyProvider(hostKeyPath()).loadKeys(null);
             if (!keyPairs.isEmpty()) {
                 ECPublicKey publicKey = (ECPublicKey) keyPairs.get(0).getPublic();
                 result.put(SshFingerprint.DIGESTS.MD5, fingerprintMD5(publicKey));
@@ -171,9 +172,7 @@ public class SshDaemon extends Service {
             throw new IllegalArgumentException("SFTP root path does not exist or is not writable");
         }
 
-        var rootPath = getRootPath();
-        var path = rootPath + SSH_DAEMON;
-        createDirIfNotExists(path);
+        createDirIfNotExists(getRootPath() + SSH_DAEMON);
         System.setProperty("user.home", sftpRootPath);
 
         this.sshd = ServerBuilder
@@ -181,7 +180,7 @@ public class SshDaemon extends Service {
                 .cipherFactories(List.of(aes128ctr, aes192ctr, aes256ctr, aes128gcm, aes256gcm))
                 .build();
 
-        if (!isNull(selectedInterface)) {
+        if (selectedInterface != null) {
             sshd.setHost(selectedInterface);
         }
 
@@ -192,10 +191,16 @@ public class SshDaemon extends Service {
         SftpModuleProperties.MAX_READDATA_PACKET_LENGTH.set(sshd, SFTP_MAX_DATA_PACKET_LENGTH);
         SftpModuleProperties.MAX_WRITEDATA_PACKET_LENGTH.set(sshd, SFTP_MAX_DATA_PACKET_LENGTH);
 
-        var authorizedKeyPath = rootPath + AUTHORIZED_KEY_PATH;
-        var authorizedKeyFile = new File(authorizedKeyPath);
-        if (authorizedKeyFile.exists()) {
-            final var authenticator = new SshPublicKeyAuthenticator();
+        var authorizedKeyPath = authorizedKeyPath();
+        boolean hasAuthorizedKeys = new File(authorizedKeyPath).exists();
+
+        // Ensure authentication is required - no anonymous access
+        if (!hasAuthorizedKeys && !passwordAuthEnabled) {
+            throw new IllegalStateException("No authentication method is enabled. Either enable password authentication or provide authorized keys.");
+        }
+
+        if (hasAuthorizedKeys) {
+            var authenticator = new SshPublicKeyAuthenticator();
             if (authenticator.loadKeysFromPath(authorizedKeyPath)) {
                 sshd.setPublickeyAuthenticator(authenticator);
             } else {
@@ -203,7 +208,7 @@ public class SshDaemon extends Service {
             }
         }
 
-        if (passwordAuthEnabled || !authorizedKeyFile.exists()) {
+        if (passwordAuthEnabled) {
             sshd.setPasswordAuthenticator(new SshPasswordAuthenticator(user, password));
         }
 
@@ -212,20 +217,12 @@ public class SshDaemon extends Service {
         sshd.setGSSAuthenticator(null);
         sshd.setHostBasedAuthenticator(null);
 
-        // Ensure authentication is required - no anonymous access
-        if (!authorizedKeyFile.exists() && !passwordAuthEnabled) {
-            throw new IllegalStateException("No authentication method is enabled. Either enable password authentication or provide authorized keys.");
-        }
-
-        // Log authentication configuration for debugging
         logger.info("Authentication configuration:");
-        logger.info("  - Public key auth: {}", authorizedKeyFile.exists());
-        logger.info("  - Password auth: {}", passwordAuthEnabled || !authorizedKeyFile.exists());
+        logger.info("  - Public key auth: {}", hasAuthorizedKeys);
+        logger.info("  - Password auth: {}", passwordAuthEnabled);
         logger.info("  - User: {}", user);
 
-        var keyProvider =
-                new SimpleGeneratorHostKeyProvider(Paths.get(path + "/ssh_host_rsa_key"));
-        sshd.setKeyPairProvider(keyProvider);
+        sshd.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(hostKeyPath()));
 
         // Always use native shell - this is the only supported shell
         logger.info("Using native system shell");
@@ -247,14 +244,32 @@ public class SshDaemon extends Service {
         sshd.setFileSystemFactory(new VirtualFileSystemFactory(Paths.get(sftpRootPath)));
     }
 
-    private Notification createNotification(String contentText, PendingIntent pendingIntent) {
+    private PendingIntent mainActivityIntent() {
+        return PendingIntent.getActivity(getApplicationContext(), 0,
+                new Intent(getApplicationContext(), MainActivity.class),
+                FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private NotificationCompat.Builder notificationBuilder(String contentText) {
         return new NotificationCompat.Builder(getApplicationContext(), CHANNEL_ID)
                 .setContentTitle(SSH_DAEMON)
                 .setContentText(contentText)
                 .setSmallIcon(R.drawable.play_arrow_fill0_wght400_grad0_opsz48)
-                .setOngoing(true)
-                .setContentIntent(pendingIntent)
-                .build();
+                .setContentIntent(mainActivityIntent());
+    }
+
+    private Notification createNotification(String contentText) {
+        return notificationBuilder(contentText).setOngoing(true).build();
+    }
+
+    private void notifyStateChanged() {
+        sendBroadcast(new Intent(ACTION_SERVICE_STATE_CHANGED).setPackage(getPackageName()));
+        TileService.requestListeningState(this, new ComponentName(this, SshDaemonTileService.class));
+    }
+
+    private void removeForegroundNotification() {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
     }
 
     @Override
@@ -264,10 +279,6 @@ public class SshDaemon extends Service {
         // persisted preferences below. When the OS recreates a START_STICKY
         // service after the process was killed it re-delivers a null intent,
         // which is why we must not rely on any intent extras here.
-
-        var notificationIntent = new Intent(getApplicationContext(), MainActivity.class);
-        var pendingIntent = PendingIntent.getActivity(getApplicationContext(),
-                0, notificationIntent, FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         try {
             var serviceChannel = new NotificationChannel(
@@ -279,26 +290,24 @@ public class SshDaemon extends Service {
             var manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(serviceChannel);
 
-            var notification = createNotification(SSH_DAEMON, pendingIntent);
-            startForeground(NOTIFICATION_ID, notification);
+            startForeground(NOTIFICATION_ID, createNotification(SSH_DAEMON));
 
             var config = loadConfigFromPrefs();
             init(config.selectedInterface(), config.port(), config.user(), config.password(),
                     config.sftpRootPath(), config.passwordAuthEnabled(), config.readOnly());
             sshd.start();
             isServiceRunning = true;
-            sendBroadcast(new Intent(ACTION_SERVICE_STATE_CHANGED).setPackage(getPackageName()));
-            TileService.requestListeningState(this, new ComponentName(this, SshDaemonTileService.class));
+            notifyStateChanged();
             acquireLocks();
             logger.info("SSH daemon started on port {}", config.port());
-            updateNotification("SSH Server Running on port " + config.port(), pendingIntent);
+            updateNotification("SSH Server Running on port " + config.port());
         } catch (IOException e) {
             logger.error("Failed to start SSH daemon", e);
-            updateNotification("Failed to start SSH Server: " + e.getMessage(), pendingIntent);
+            updateNotification("Failed to start SSH Server: " + e.getMessage());
             stopSelf();
         } catch (IllegalArgumentException | IllegalStateException e) {
             logger.error("Invalid configuration", e);
-            updateNotification("Invalid configuration: " + e.getMessage(), pendingIntent);
+            updateNotification("Invalid configuration: " + e.getMessage());
             stopSelf();
         }
         return START_STICKY;
@@ -332,27 +341,21 @@ public class SshDaemon extends Service {
                              String sftpRootPath, boolean passwordAuthEnabled, boolean readOnly) {
     }
 
-    private void updateNotification(String status, PendingIntent pendingIntent) {
-        Notification notification = createNotification(status, pendingIntent);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.notify(NOTIFICATION_ID, notification);
+    private void updateNotification(String status) {
+        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, createNotification(status));
     }
 
     private void acquireLocks() {
-        PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        var powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SshDaemon:WakeLock");
-        if (!isNull(wakeLock)) {
-            wakeLock.acquire(Long.MAX_VALUE);
-        }
+        wakeLock.acquire(Long.MAX_VALUE);
 
         // Use HIGH_PERF rather than LOW_LATENCY: for an SSH/SFTP server throughput
         // matters more than latency, and LOW_LATENCY caps aggregation/rate on some
         // Wi-Fi chipsets (e.g. Pixel 10), degrading transfer performance.
-        WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        if (!isNull(wifiManager)) {
+        var wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wifiManager != null) {
             wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SshDaemon:WifiLock");
-        }
-        if (!isNull(wifiLock)) {
             wifiLock.acquire();
         }
     }
@@ -371,8 +374,7 @@ public class SshDaemon extends Service {
         super.onDestroy();
         isServiceRunning = false;
         releaseLocks();
-        sendBroadcast(new Intent(ACTION_SERVICE_STATE_CHANGED).setPackage(getPackageName()));
-        TileService.requestListeningState(this, new ComponentName(this, SshDaemonTileService.class));
+        notifyStateChanged();
         try {
             if (sshd != null && sshd.isStarted()) {
                 sshd.stop();
@@ -381,9 +383,7 @@ public class SshDaemon extends Service {
         } catch (IOException e) {
             logger.error("Failed to stop SSH daemon", e);
         }
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.cancel(NOTIFICATION_ID);
+        removeForegroundNotification();
     }
 
     /**
@@ -394,15 +394,8 @@ public class SshDaemon extends Service {
     @Override
     public void onTimeout(int startId, int fgsType) {
         logger.warn("Foreground service time limit reached (type {}), stopping SSH daemon", fgsType);
-        var pendingIntent = PendingIntent.getActivity(getApplicationContext(), 0,
-                new Intent(getApplicationContext(), MainActivity.class),
-                FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        var notification = new NotificationCompat.Builder(getApplicationContext(), CHANNEL_ID)
-                .setContentTitle(SSH_DAEMON)
-                .setContentText(getString(R.string.service_time_limit_reached))
-                .setSmallIcon(R.drawable.play_arrow_fill0_wght400_grad0_opsz48)
+        var notification = notificationBuilder(getString(R.string.service_time_limit_reached))
                 .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
                 .build();
         getSystemService(NotificationManager.class).notify(TIMEOUT_NOTIFICATION_ID, notification);
         stopSelf();
@@ -411,9 +404,7 @@ public class SshDaemon extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.cancel(NOTIFICATION_ID);
+        removeForegroundNotification();
     }
 
     @Nullable
