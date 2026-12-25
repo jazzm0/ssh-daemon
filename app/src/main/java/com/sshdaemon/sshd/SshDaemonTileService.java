@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.PasswordStore;
 
 public class SshDaemonTileService extends TileService {
 
@@ -80,7 +81,7 @@ public class SshDaemonTileService extends TileService {
         SharedPreferences prefs = getSharedPreferences(SshDaemon.PREFS_NAME, MODE_PRIVATE);
 
         boolean passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
-        String password = prefs.getString(getString(R.string.default_password_value), null);
+        String password = new PasswordStore().load(prefs);
 
         if (passwordAuthEnabled && (password == null || password.isEmpty()) && !SshDaemon.publicKeyAuthenticationExists()) {
             // Can't start without credentials — open the app instead

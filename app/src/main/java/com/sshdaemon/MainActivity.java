@@ -55,6 +55,7 @@ import com.sshdaemon.net.NetworkChangeReceiver;
 import com.sshdaemon.sshd.SshDaemon;
 import com.sshdaemon.sshd.SshFingerprint;
 import com.sshdaemon.sshd.SshPublicKeyAuthenticator;
+import com.sshdaemon.util.PasswordStore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,8 +63,11 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final String START_ON_LAUNCH_KEY = "start_on_launch";
+
     private String selectedInterface;
     private ViewHolder views;
+    private final PasswordStore passwordStore = new PasswordStore();
     private final BroadcastReceiver serviceStateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -82,6 +86,7 @@ public class MainActivity extends AppCompatActivity {
         final SwitchMaterial passwordAuthenticationEnabled;
         final SwitchMaterial readonly;
         final SwitchMaterial keepScreenOn;
+        final SwitchMaterial startOnLaunch;
         final ImageView keyBasedAuthentication;
         final FloatingActionButton startStopAction;
         final androidx.cardview.widget.CardView serverStatusCard;
@@ -100,6 +105,7 @@ public class MainActivity extends AppCompatActivity {
             passwordAuthenticationEnabled = activity.findViewById(R.id.password_authentication_enabled);
             readonly = activity.findViewById(R.id.readonly_switch);
             keepScreenOn = activity.findViewById(R.id.keep_screen_on_switch);
+            startOnLaunch = activity.findViewById(R.id.start_on_launch_switch);
             keyBasedAuthentication = activity.findViewById(R.id.key_based_authentication);
             startStopAction = activity.findViewById(R.id.start_stop_action);
             serverStatusCard = activity.findViewById(R.id.server_status_card);
@@ -128,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
         views.generate.setClickable(enable);
         views.readonly.setEnabled(enable);
         views.keepScreenOn.setEnabled(enable);
+        views.startOnLaunch.setEnabled(enable);
     }
 
     private void configureSpinnerVisibility() {
@@ -285,11 +292,14 @@ public class MainActivity extends AppCompatActivity {
         editor.putString(getString(R.string.select_network_interface), selectedInterface);
         editor.putString(getString(R.string.default_port_value), port);
         editor.putString(getString(R.string.default_user_value), user);
-        editor.putString(getString(R.string.default_password_value), password);
+        passwordStore.save(editor, password);
+        // Older versions stored the password in plain text under this key.
+        editor.remove(getString(R.string.default_password_value));
         editor.putString(getString(R.string.sftp_root_path), sftpRootPath);
         editor.putBoolean(getString(R.string.password_authentication_enabled), passwordAuthenticationEnabled);
         editor.putBoolean(getString(R.string.read_only), readOnly);
         editor.putBoolean(getString(R.string.keep_screen_on), views.keepScreenOn.isChecked());
+        editor.putBoolean(START_ON_LAUNCH_KEY, views.startOnLaunch.isChecked());
 
         editor.apply();
     }
@@ -319,6 +329,11 @@ public class MainActivity extends AppCompatActivity {
 
         views.portValue.setText(preferences.getString(getString(R.string.default_port_value), defaultPort));
         views.userValue.setText(preferences.getString(getString(R.string.default_user_value), defaultUser));
+        // Keep the generated password from initializeApp() only if none is stored yet.
+        var password = passwordStore.load(preferences);
+        if (password != null) {
+            views.passwordValue.setText(password);
+        }
     }
 
     private void restoreSwitches(android.content.SharedPreferences preferences) {
@@ -331,6 +346,7 @@ public class MainActivity extends AppCompatActivity {
         views.keepScreenOn.setChecked(
                 preferences.getBoolean(getString(R.string.keep_screen_on), false)
         );
+        views.startOnLaunch.setChecked(preferences.getBoolean(START_ON_LAUNCH_KEY, false));
     }
 
     private void restoreSftpPath(android.content.SharedPreferences preferences) {
@@ -440,7 +456,8 @@ public class MainActivity extends AppCompatActivity {
         setupNetworkChangeReceiver();
         setupPermissions();
         setupWindowInsets();
-        initializeApp();
+        // Only on a real launch: a recreated activity (e.g. rotation) has saved state.
+        initializeApp(savedInstanceState == null);
     }
 
     private void setupNetworkChangeReceiver() {
@@ -460,11 +477,14 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void initializeApp() {
+    private void initializeApp(boolean freshLaunch) {
         setFingerPrints(getFingerPrints());
         generateClicked(null);
         restoreValues();
         updateViews();
+        if (freshLaunch && views.startOnLaunch.isChecked() && !isStarted()) {
+            handleStartService();
+        }
     }
 
     @Override
@@ -481,6 +501,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         unregisterReceiver(serviceStateReceiver);
+        // Persist edits even if the server is never started; onResume() restores them.
+        storeCurrentValues();
     }
 
     @Override
@@ -557,9 +579,7 @@ public class MainActivity extends AppCompatActivity {
         enableViews(false);
         setFingerPrints(getFingerPrints());
 
-        var serviceParams = collectServiceParameters();
-        storeValues(selectedInterface, serviceParams.port, serviceParams.user, serviceParams.password,
-                serviceParams.passwordAuthEnabled, serviceParams.readOnly, serviceParams.sftpRootPath);
+        storeCurrentValues();
 
         startService();
         maybePromptBatteryOptimizationExemption();
@@ -595,6 +615,12 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void storeCurrentValues() {
+        var serviceParams = collectServiceParameters();
+        storeValues(selectedInterface, serviceParams.port, serviceParams.user, serviceParams.password,
+                serviceParams.passwordAuthEnabled, serviceParams.readOnly, serviceParams.sftpRootPath);
     }
 
     private ServiceParameters collectServiceParameters() {

@@ -23,6 +23,7 @@
 
     <string name="read_only">только чтение</string>
     <string name="keep_screen_on">Не выключать экран во время работы</string>
+    <string name="start_on_launch">Запускать сервер при открытии приложения</string>
 
     <string name="starts_stops_server">Запускает/Останавливает сервер</string>
 

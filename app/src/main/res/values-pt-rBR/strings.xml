@@ -23,6 +23,7 @@
 
     <string name="read_only">somente leitura</string>
     <string name="keep_screen_on">Manter a tela ligada durante a execução</string>
+    <string name="start_on_launch">Iniciar o servidor ao abrir o app</string>
 
     <string name="starts_stops_server">Inicia/Para o servidor</string>
 

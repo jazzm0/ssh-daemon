@@ -23,6 +23,7 @@
 
     <string name="read_only">只读</string>
     <string name="keep_screen_on">运行时保持屏幕常亮</string>
+    <string name="start_on_launch">打开应用时启动服务器</string>
 
     <string name="starts_stops_server">启动/停止服务器</string>
 

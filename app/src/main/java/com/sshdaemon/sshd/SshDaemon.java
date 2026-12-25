@@ -32,6 +32,7 @@ import androidx.core.app.NotificationCompat;
 
 import com.sshdaemon.MainActivity;
 import com.sshdaemon.R;
+import com.sshdaemon.util.PasswordStore;
 
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.util.security.SecurityUtils;
@@ -322,9 +323,15 @@ public class SshDaemon extends Service {
                 getString(R.string.default_port_value));
         var user = prefs.getString(getString(R.string.default_user_value),
                 getString(R.string.default_user_value));
-        var password = prefs.getString(getString(R.string.default_password_value), "");
+        var password = new PasswordStore().load(prefs);
         var sftpRootPath = prefs.getString(getString(R.string.sftp_root_path), "/");
         var passwordAuthEnabled = prefs.getBoolean(getString(R.string.password_authentication_enabled), true);
+        if (password == null || password.isEmpty()) {
+            // No usable stored password (never set, or undecryptable after a restore):
+            // never fall back to an empty password. Without authorized keys, init()
+            // then rejects the configuration.
+            passwordAuthEnabled = false;
+        }
         var readOnly = prefs.getBoolean(getString(R.string.read_only), false);
 
         int port;
