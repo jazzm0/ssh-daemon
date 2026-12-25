@@ -2,6 +2,8 @@ package com.sshdaemon;
 
 import android.app.Application;
 
+import com.google.android.material.color.DynamicColors;
+
 import org.acra.ACRA;
 import org.acra.config.CoreConfigurationBuilder;
 import org.acra.config.MailSenderConfigurationBuilder;
@@ -12,6 +14,7 @@ public class SshDaemonApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        DynamicColors.applyToActivitiesIfAvailable(this);
 
         var toastConfiguration = new ToastConfigurationBuilder()
                 .withText(getString(R.string.acra_toast_text))

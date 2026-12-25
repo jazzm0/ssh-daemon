@@ -28,7 +28,6 @@
     <string name="starts_stops_server">Starts/Stops server</string>
 
     <string name="shows_key_based_authentication_enabled_disabled">Shows key based authentication enabled/disabled</string>
-    <string name="server_status">Server Status</string>
     <string name="server_status_running">Running</string>
     <string name="server_status_stopped">Stopped</string>
 
@@ -77,4 +76,20 @@
     <string name="battery_optimization_title">Disable battery optimization</string>
     <string name="battery_optimization_message">Battery optimization can slow down or pause SSH/SFTP transfers, especially when the screen is off.\n\nFor full transfer speed, select SSH Daemon on the next screen and set it to “Not optimized” (or “Unrestricted”).</string>
     <string name="service_time_limit_reached">Stopped: Android limits background data transfers to 6 hours per day. Open the app to restart the server.</string>
+
+    <!-- Main screen (Material 3 layout) -->
+    <string name="start_server">Start server</string>
+    <string name="stop_server">Stop server</string>
+    <string name="section_connection">Connection</string>
+    <string name="section_authentication">Authentication</string>
+    <string name="section_options">Options</string>
+    <string name="status_stopped_hint">Press “Start server” to accept connections.</string>
+    <string name="listening_on">Listening on %1$s</string>
+    <string name="fingerprint_copied">Fingerprint copied</string>
+    <string name="key_status_none">No authorized keys</string>
+    <string name="key_status_details">Tap for details</string>
+    <plurals name="key_status_loaded">
+        <item quantity="one">%d authorized key</item>
+        <item quantity="other">%d authorized keys</item>
+    </plurals>
 </resources>

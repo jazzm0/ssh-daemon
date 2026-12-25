@@ -29,7 +29,6 @@
 
     <string name="shows_key_based_authentication_enabled_disabled">Mostra autenticação baseada em chave habilitada/desabilitada</string>
 
-    <string name="server_status">Status do servidor</string>
     <string name="server_status_running">Em execução</string>
     <string name="server_status_stopped">Parado</string>
 
@@ -67,4 +66,21 @@
     <string name="battery_optimization_title">Desativar otimização de bateria</string>
     <string name="battery_optimization_message">A otimização de bateria pode deixar lentas ou pausar as transferências SSH/SFTP, especialmente com a tela desligada.\n\nPara a velocidade máxima, selecione o SSH Daemon na próxima tela e defina como “Não otimizado” (ou “Sem restrições”).</string>
     <string name="service_time_limit_reached">Parado: o Android limita transferências de dados em segundo plano a 6 horas por dia. Abra o app para reiniciar o servidor.</string>
+
+    <!-- Main screen (Material 3 layout) -->
+    <string name="start_server">Iniciar servidor</string>
+    <string name="stop_server">Parar servidor</string>
+    <string name="section_connection">Conexão</string>
+    <string name="section_authentication">Autenticação</string>
+    <string name="section_options">Opções</string>
+    <string name="status_stopped_hint">Toque em “Iniciar servidor” para aceitar conexões.</string>
+    <string name="listening_on">Escutando em %1$s</string>
+    <string name="fingerprint_copied">Impressão digital copiada</string>
+    <string name="key_status_none">Nenhuma chave autorizada</string>
+    <string name="key_status_details">Toque para ver detalhes</string>
+    <plurals name="key_status_loaded">
+        <item quantity="one">%d chave autorizada</item>
+        <item quantity="many">%d chaves autorizadas</item>
+        <item quantity="other">%d chaves autorizadas</item>
+    </plurals>
 </resources>

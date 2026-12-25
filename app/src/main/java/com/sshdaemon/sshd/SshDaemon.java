@@ -253,7 +253,7 @@ public class SshDaemon extends Service {
         return new NotificationCompat.Builder(getApplicationContext(), CHANNEL_ID)
                 .setContentTitle(SSH_DAEMON)
                 .setContentText(contentText)
-                .setSmallIcon(R.drawable.play_arrow_fill0_wght400_grad0_opsz48)
+                .setSmallIcon(R.drawable.ic_play_24)
                 .setContentIntent(mainActivityIntent());
     }
 

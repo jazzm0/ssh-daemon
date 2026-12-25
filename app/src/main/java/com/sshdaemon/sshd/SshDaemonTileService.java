@@ -60,14 +60,14 @@ public class SshDaemonTileService extends TileService {
         if (SshDaemon.isRunning()) {
             tile.setState(Tile.STATE_ACTIVE);
             tile.setLabel(getString(R.string.app_name));
-            tile.setIcon(Icon.createWithResource(this, R.drawable.pause_black_24dp));
+            tile.setIcon(Icon.createWithResource(this, R.drawable.ic_stop_24));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle(getString(R.string.server_status_running));
             }
         } else {
             tile.setState(Tile.STATE_INACTIVE);
             tile.setLabel(getString(R.string.app_name));
-            tile.setIcon(Icon.createWithResource(this, R.drawable.play_arrow_black_24dp));
+            tile.setIcon(Icon.createWithResource(this, R.drawable.ic_play_24));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 tile.setSubtitle(getString(R.string.server_status_stopped));
             }

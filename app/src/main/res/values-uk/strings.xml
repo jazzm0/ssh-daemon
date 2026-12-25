@@ -29,7 +29,6 @@
 
     <string name="shows_key_based_authentication_enabled_disabled">Показує, чи включено/виключено аутентифікацію за ключем</string>
 
-    <string name="server_status">Статус сервера</string>
     <string name="server_status_running">Запущено</string>
     <string name="server_status_stopped">Зупинено</string>
 
@@ -67,4 +66,22 @@
     <string name="battery_optimization_title">Вимкніть оптимізацію батареї</string>
     <string name="battery_optimization_message">Оптимізація батареї може сповільнювати або призупиняти передачу через SSH/SFTP, особливо коли екран вимкнено.\n\nДля максимальної швидкості виберіть SSH Daemon на наступному екрані та встановіть «Не оптимізувати» (або «Без обмежень»).</string>
     <string name="service_time_limit_reached">Зупинено: Android обмежує фонову передачу даних 6 годинами на добу. Відкрийте застосунок, щоб перезапустити сервер.</string>
+
+    <!-- Main screen (Material 3 layout) -->
+    <string name="start_server">Запустити сервер</string>
+    <string name="stop_server">Зупинити сервер</string>
+    <string name="section_connection">Підключення</string>
+    <string name="section_authentication">Автентифікація</string>
+    <string name="section_options">Параметри</string>
+    <string name="status_stopped_hint">Натисніть «Запустити сервер», щоб приймати підключення.</string>
+    <string name="listening_on">Адреси: %1$s</string>
+    <string name="fingerprint_copied">Відбиток скопійовано</string>
+    <string name="key_status_none">Немає авторизованих ключів</string>
+    <string name="key_status_details">Натисніть, щоб дізнатися більше</string>
+    <plurals name="key_status_loaded">
+        <item quantity="one">%d авторизований ключ</item>
+        <item quantity="few">%d авторизовані ключі</item>
+        <item quantity="many">%d авторизованих ключів</item>
+        <item quantity="other">%d авторизованого ключа</item>
+    </plurals>
 </resources>
