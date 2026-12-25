@@ -81,6 +81,7 @@ public class SshDaemon extends Service {
     private static final long CHANNEL_WINDOW_SIZE = 8L * 1024 * 1024;
     private static final int NIO2_READ_BUFFER_SIZE = 64 * 1024;
     private static final int SFTP_MAX_DATA_PACKET_LENGTH = 256 * 1024;
+    private static final String CONSCRYPT_PROVIDER_NAME = "AndroidOpenSSL";
 
     static {
         // Bulk crypto (Cipher/Mac) must NOT come from BouncyCastle: BC is pure Java and
@@ -91,6 +92,13 @@ public class SshDaemon extends Service {
         // used for key parsing/generation and signatures.
         System.setProperty("org.apache.sshd.security.provider.BC.Cipher", "none");
         System.setProperty("org.apache.sshd.security.provider.BC.Mac", "none");
+        // The "none" properties alone are not enough on Android: when no registrar claims
+        // an entity, MINA falls back to its default provider, and SecurityUtils.register()
+        // sets that default to BC whenever BC is registered. Pin it to Conscrypt so the
+        // Cipher/Mac fallback really reaches the native provider.
+        if (Security.getProvider(CONSCRYPT_PROVIDER_NAME) != null) {
+            System.setProperty("org.apache.sshd.security.defaultProvider", CONSCRYPT_PROVIDER_NAME);
+        }
 
         Security.removeProvider(PROVIDER_NAME);
         if (SecurityUtils.isRegistrationCompleted()) {
